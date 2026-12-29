@@ -1,17 +1,30 @@
 from flask import Flask, request, redirect, session
 from markupsafe import escape
 from werkzeug.utils import secure_filename
-import sqlite3, os
+import os
 from datetime import datetime
+import psycopg2
+from psycopg2.extras import RealDictCursor
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "cle-cnou-demo")
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 MOT_DE_PASSE_ADMIN = os.environ.get("ADMIN_PASSWORD", "cnou2026")
-def base():
-    conn = sqlite3.connect("cnou.db"); conn.row_factory = sqlite3.Row; return conn
+class Base:
+    def __init__(self):
+        self.conn = psycopg2.connect(os.environ["DATABASE_URL"], cursor_factory=RealDictCursor)
+    def execute(self, sql, params=()):
+        cur = self.conn.cursor()
+        cur.execute(sql.replace("?", "%s"), params)
+        return cur
+    def commit(self): self.conn.commit()
+    def close(self): self.conn.close()
+def base(): return Base()
 def init_base():
     conn = base()
-    conn.execute("CREATE TABLE IF NOT EXISTS menus (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT, description TEXT, prix TEXT, moment TEXT, date_menu TEXT, photo TEXT, date_depot TEXT)")
-    conn.execute("CREATE TABLE IF NOT EXISTS salles (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT, type_evenement TEXT, date_libre TEXT, date_reservation TEXT, date_occupation TEXT, statut TEXT, prix TEXT, contact TEXT)")
+    conn.execute("CREATE TABLE IF NOT EXISTS menus (id SERIAL PRIMARY KEY, titre TEXT, description TEXT, prix TEXT, moment TEXT, date_menu TEXT, photo TEXT, date_depot TEXT)")
+    conn.execute("CREATE TABLE IF NOT EXISTS salles (id SERIAL PRIMARY KEY, nom TEXT, type_evenement TEXT, date_libre TEXT, date_reservation TEXT, date_occupation TEXT, statut TEXT, prix TEXT, contact TEXT)")
     conn.commit(); conn.close()
 init_base()
 style = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Resto CNOU</title><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#141416"><style>*{box-sizing:border-box}body{background:#141416;color:white;font-family:'Poppins',Arial,sans-serif;text-align:center;margin:0;padding:15px;min-height:100vh}h1{font-size:32px;font-weight:800;text-shadow:0 2px 12px rgba(0,0,0,.8)}h2{text-shadow:0 2px 12px rgba(0,0,0,.8)}a{background:rgba(20,20,22,.65);color:white;padding:10px 16px;margin:4px;text-decoration:none;font-weight:600;border-radius:25px;display:inline-block;backdrop-filter:blur(6px)}.gros{display:block;background:rgba(255,122,0,.92);font-size:24px;font-weight:800;padding:28px 20px;border-radius:28px;max-width:620px;margin:20px auto}.gros2{background:rgba(20,20,22,.65);border:2px solid #ff7a00}.carte{position:relative;border-radius:28px;margin:22px auto;max-width:620px;height:540px;text-align:left;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.5);background:#26262a}.carte>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.voile{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15) 0%,rgba(0,0,0,0) 35%,rgba(0,0,0,.55) 65%,rgba(0,0,0,.92) 100%)}.txt{position:absolute;left:0;right:0;bottom:0;padding:24px}.badge{display:inline-block;background:#ff7a00;color:white;padding:7px 13px;border-radius:99px;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:1px}.vert{background:#1a7f37}.rouge{background:#c0392b}.carte h3{font-size:38px;line-height:1.05;margin:12px 0 8px;text-transform:capitalize;text-shadow:0 2px 12px rgba(0,0,0,.6)}.details{color:#f1f1f1;font-size:17px;line-height:1.5;margin:0;text-shadow:0 1px 8px rgba(0,0,0,.7)}.prix{display:inline-block;background:white;color:#141416;font-size:23px;font-weight:800;padding:10px 20px;border-radius:99px;margin-top:16px}.supprimer{position:absolute;top:14px;right:14px;background:rgba(0,0,0,.65);color:#ff8a8a;z-index:2}.simple{background:rgba(20,20,22,.72);backdrop-filter:blur(8px);border-radius:24px;padding:22px;margin:18px auto;max-width:620px;text-align:left}.simple h3{font-size:26px;margin:10px 0}.simple p{color:#e8e8e8;line-height:1.7}input,select{background:rgba(20,20,22,.8);color:white;border:1px solid #5f6368;padding:14px 16px;border-radius:25px;margin:4px;font-family:inherit;max-width:92%;font-size:16px}button{background:#ff7a00;color:white;border:0;padding:15px 30px;border-radius:25px;cursor:pointer;font-family:inherit;font-weight:800;font-size:18px}.logo{font-size:30px;font-weight:800;text-align:left;line-height:1;text-shadow:0 2px 12px rgba(0,0,0,.8)}.logo span{color:#ff7a00}.logo small{display:block;font-size:18px;letter-spacing:3px}.entete{height:210px;max-width:900px;margin:15px auto 20px;border-radius:24px;background-size:cover;background-position:center;color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1000px rgba(0,0,0,.45);padding:15px}.slogan{color:#bdc1c6;font-size:14px}label{display:block;color:white;font-size:18px;font-weight:700;margin:20px auto 6px;max-width:620px;text-align:left;text-shadow:0 2px 8px rgba(0,0,0,.8)}.fond{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#141416}.fond img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;animation:defile 20s infinite}.fond img:nth-child(2){animation-delay:4s}.fond img:nth-child(3){animation-delay:8s}.fond img:nth-child(4){animation-delay:12s}.fond img:nth-child(5){animation-delay:16s}.fond.fixe img{opacity:1;animation:none}@keyframes defile{0%{opacity:0;transform:scale(1)}5%{opacity:1}20%{opacity:1}25%{opacity:0;transform:scale(1.08)}100%{opacity:0}}.fond .noir{position:absolute;inset:0;background:rgba(0,0,0,.55)}</style></head><body>"""
@@ -26,10 +39,8 @@ def photo_auto(titre):
     for mots, url in PHOTOS_AUTO:
         if any(mot in t for mot in mots): return url
     return PHOTO_RESTO
-def fond(images):
-    return '<div class="fond">' + "".join([f'<img src="{url}">' for url in images]) + '<div class="noir"></div></div>'
-def fond_fixe(url):
-    return f'<div class="fond fixe"><img src="{url}"><div class="noir"></div></div>'
+def fond(images): return '<div class="fond">' + "".join([f'<img src="{url}">' for url in images]) + '<div class="noir"></div></div>'
+def fond_fixe(url): return f'<div class="fond fixe"><img src="{url}"><div class="noir"></div></div>'
 def menu():
     liens = '<a href="/">🍽️ Menu du jour</a><a href="/annonces">📢 Annonces CNOU</a><a href="/salles">🏛️ Location de salles</a><a href="/horaires">🕐 Horaires</a>'
     if session.get("admin"): liens += '<a href="/admin">👩‍🍳 Publier</a><a href="/admin/deconnexion">🚪 Déconnexion</a>'
@@ -38,11 +49,11 @@ def afficher_menu(m, admin=False):
     src = f'/static/uploads/{escape(m["photo"])}' if m["photo"] else photo_auto(m["titre"] + " " + (m["description"] or ""))
     html = f'<div class="carte"><img src="{src}"><div class="voile"></div>'
     if admin: html += f'<a class="supprimer" href="/admin/supprimer/{m["id"]}">🗑 Supprimer</a>'
-    html += f'<div class="txt"><span class="badge">{escape(m["moment"])} • {escape(m["date_menu"])}</span><h3>{escape(m["titre"])}</h3><p class="details">{escape(m["description"])}</p><span class="prix">{escape(m["prix"])} FCFA</span></div></div>'
+    html += f'<div class="txt"><span class="badge">{escape(m["moment"])} • {escape(m["date_menu"])}</span><h3>{escape(m["titre"])}</h3><p class="details">{escape(m["description"] or "")}</p><span class="prix">{escape(m["prix"] or "")} FCFA</span></div></div>'
     return html
 def afficher_salle(s, admin=False):
     couleur = "vert" if s["statut"] == "Libre" else "rouge"
-    html = f'<div class="simple"><span class="badge {couleur}">{escape(s["statut"])}</span><h3>🏛️ {escape(s["nom"])}</h3><p><b>Pour :</b> {escape(s["type_evenement"])}</p>'
+    html = f'<div class="simple"><span class="badge {couleur}">{escape(s["statut"] or "")}</span><h3>🏛️ {escape(s["nom"])}</h3><p><b>Pour :</b> {escape(s["type_evenement"] or "")}</p>'
     if s["date_libre"]: html += f'<p>✅ <b>Jour libre :</b> {escape(s["date_libre"])}</p>'
     if s["date_reservation"]: html += f'<p>📝 <b>Jour de réservation :</b> {escape(s["date_reservation"])}</p>'
     if s["date_occupation"]: html += f'<p>🔴 <b>Jour d\'occupation :</b> {escape(s["date_occupation"])}</p>'
