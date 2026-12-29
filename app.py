@@ -1,4 +1,6 @@
 from flask import Flask, request, redirect, session
+from markupsafe import escape
+from werkzeug.utils import secure_filename
 import sqlite3, os
 from datetime import datetime
 app = Flask(__name__)
@@ -16,56 +18,36 @@ style = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Res
 PHOTO_RESTO = "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80"
 PHOTO_HORAIRES = "https://images.unsplash.com/photo-1523170335258-f5ed11844a49?auto=format&fit=crop&w=1200&q=80"
 PHOTO_ANNONCES = "https://images.unsplash.com/photo-1581094794329-c8112a89af12?auto=format&fit=crop&w=1200&q=80"
-DIAPO_SALLES = [
-    "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?auto=format&fit=crop&w=1200&q=80",
-]
-DIAPO_PUBLIER = [
-    "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1200&q=80",
-]
-PHOTOS_AUTO = [
-    (["poulet","pintade"], "https://images.unsplash.com/photo-1598103442097-8b74394b95c6?auto=format&fit=crop&w=1200&q=80"),
-    (["poisson","capitaine","thon","sardine"], "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=1200&q=80"),
-    (["viande","boeuf","bœuf","mouton","porc"], "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1200&q=80"),
-    (["riz","attiéké","attieke","couscous"], "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=1200&q=80"),
-    (["spaghetti","pâtes","pates","macaroni"], "https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?auto=format&fit=crop&w=1200&q=80"),
-    (["banane","plantain","manioc","igname"], "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1200&q=80"),
-]
+DIAPO_SALLES = ["https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=80","https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80","https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1200&q=80","https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?auto=format&fit=crop&w=1200&q=80"]
+DIAPO_PUBLIER = ["https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80","https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80","https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=80","https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=1200&q=80","https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1200&q=80"]
+PHOTOS_AUTO = [(["poulet","pintade"],"https://images.unsplash.com/photo-1598103442097-8b74394b95c6?auto=format&fit=crop&w=1200&q=80"),(["poisson","capitaine","thon","sardine"],"https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=1200&q=80"),(["viande","boeuf","bœuf","mouton","porc"],"https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1200&q=80"),(["riz","attiéké","attieke","couscous"],"https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=1200&q=80"),(["spaghetti","pâtes","pates","macaroni"],"https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?auto=format&fit=crop&w=1200&q=80"),(["banane","plantain","manioc","igname"],"https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1200&q=80")]
 def photo_auto(titre):
     t = (titre or "").lower()
     for mots, url in PHOTOS_AUTO:
         if any(mot in t for mot in mots): return url
     return PHOTO_RESTO
 def fond(images):
-    imgs = "".join([f'<img src="{url}">' for url in images])
-    return f'<div class="fond">{imgs}<div class="noir"></div></div>'
+    return '<div class="fond">' + "".join([f'<img src="{url}">' for url in images]) + '<div class="noir"></div></div>'
 def fond_fixe(url):
     return f'<div class="fond fixe"><img src="{url}"><div class="noir"></div></div>'
 def menu():
     liens = '<a href="/">🍽️ Menu du jour</a><a href="/annonces">📢 Annonces CNOU</a><a href="/salles">🏛️ Location de salles</a><a href="/horaires">🕐 Horaires</a>'
-    if session.get("admin"):
-        liens += '<a href="/admin">👩‍🍳 Publier</a><a href="/admin/deconnexion">🚪 Déconnexion</a>'
+    if session.get("admin"): liens += '<a href="/admin">👩‍🍳 Publier</a><a href="/admin/deconnexion">🚪 Déconnexion</a>'
     return f'<div class="logo"><span>CNOU</span><small>RESTO UOB</small></div><p>{liens}</p>'
 def afficher_menu(m, admin=False):
-    src = f'/static/uploads/{m["photo"]}' if m["photo"] else photo_auto(m["titre"] + " " + (m["description"] or ""))
+    src = f'/static/uploads/{escape(m["photo"])}' if m["photo"] else photo_auto(m["titre"] + " " + (m["description"] or ""))
     html = f'<div class="carte"><img src="{src}"><div class="voile"></div>'
     if admin: html += f'<a class="supprimer" href="/admin/supprimer/{m["id"]}">🗑 Supprimer</a>'
-    html += f'<div class="txt"><span class="badge">{m["moment"]} • {m["date_menu"]}</span><h3>{m["titre"]}</h3><p class="details">{m["description"]}</p><span class="prix">{m["prix"]} FCFA</span></div></div>'
+    html += f'<div class="txt"><span class="badge">{escape(m["moment"])} • {escape(m["date_menu"])}</span><h3>{escape(m["titre"])}</h3><p class="details">{escape(m["description"])}</p><span class="prix">{escape(m["prix"])} FCFA</span></div></div>'
     return html
 def afficher_salle(s, admin=False):
     couleur = "vert" if s["statut"] == "Libre" else "rouge"
-    html = f'<div class="simple"><span class="badge {couleur}">{s["statut"]}</span><h3>🏛️ {s["nom"]}</h3><p><b>Pour :</b> {s["type_evenement"]}</p>'
-    if s["date_libre"]: html += f'<p>✅ <b>Jour libre :</b> {s["date_libre"]}</p>'
-    if s["date_reservation"]: html += f'<p>📝 <b>Jour de réservation :</b> {s["date_reservation"]}</p>'
-    if s["date_occupation"]: html += f'<p>🔴 <b>Jour d\'occupation :</b> {s["date_occupation"]}</p>'
-    if s["prix"]: html += f'<p><b>Prix :</b> {s["prix"]} FCFA</p>'
-    if s["contact"]: html += f'<p><b>Contact :</b> {s["contact"]}</p>'
+    html = f'<div class="simple"><span class="badge {couleur}">{escape(s["statut"])}</span><h3>🏛️ {escape(s["nom"])}</h3><p><b>Pour :</b> {escape(s["type_evenement"])}</p>'
+    if s["date_libre"]: html += f'<p>✅ <b>Jour libre :</b> {escape(s["date_libre"])}</p>'
+    if s["date_reservation"]: html += f'<p>📝 <b>Jour de réservation :</b> {escape(s["date_reservation"])}</p>'
+    if s["date_occupation"]: html += f'<p>🔴 <b>Jour d\'occupation :</b> {escape(s["date_occupation"])}</p>'
+    if s["prix"]: html += f'<p><b>Prix :</b> {escape(s["prix"])} FCFA</p>'
+    if s["contact"]: html += f'<p><b>Contact :</b> {escape(s["contact"])}</p>'
     if admin: html += f'<p><a href="/admin/supprimer-salle/{s["id"]}">🗑 Supprimer cette salle</a></p>'
     return html + "</div>"
 def connexion():
@@ -74,50 +56,43 @@ def connexion():
 def accueil():
     auj = datetime.now().strftime("%Y-%m-%d")
     conn = base(); menus = conn.execute("SELECT * FROM menus WHERE date_menu=? AND moment!='📢 Annonce CNOU' ORDER BY id DESC", (auj,)).fetchall(); autres = conn.execute("SELECT * FROM menus WHERE date_menu!=? AND moment!='📢 Annonce CNOU' ORDER BY date_menu DESC, id DESC LIMIT 10", (auj,)).fetchall(); conn.close()
-    html = style + menu() + f'<div class="entete" style="background-image:url({PHOTO_RESTO})"><h1>🍽️ Resto CNOU</h1><p>Le menu du jour, directement sur ton téléphone</p></div>'
-    html += "<h2>Menu d'aujourd'hui</h2>"
+    html = style + menu() + f'<div class="entete" style="background-image:url({PHOTO_RESTO})"><h1>🍽️ Resto CNOU</h1><p>Le menu du jour, directement sur ton téléphone</p></div><h2>Menu d\'aujourd\'hui</h2>'
     html += "".join([afficher_menu(m) for m in menus]) if menus else "<p>Le menu d'aujourd'hui n'est pas encore publié.</p>"
     if autres: html += "<h2>Menus des autres jours</h2>" + "".join([afficher_menu(m) for m in autres])
-    html += '<p class="slogan">Démo présentée au CNOU. Site non officiel en attente d\'autorisation.</p>'
-    return html
+    return html + '<p class="slogan">Démo présentée au CNOU. Site non officiel en attente d\'autorisation.</p>'
 @app.route("/annonces")
 def annonces():
     conn = base(); liste = conn.execute("SELECT * FROM menus WHERE moment='📢 Annonce CNOU' ORDER BY id DESC").fetchall(); conn.close()
-    html = style + fond_fixe(PHOTO_ANNONCES) + menu() + "<h1>📢 Annonces CNOU</h1>"
-    html += "".join([afficher_menu(m) for m in liste]) if liste else "<div class='simple'><p>Aucune annonce pour le moment.</p></div>"
-    return html
+    return style + fond_fixe(PHOTO_ANNONCES) + menu() + "<h1>📢 Annonces CNOU</h1>" + ("".join([afficher_menu(m) for m in liste]) if liste else "<div class='simple'><p>Aucune annonce pour le moment.</p></div>")
 @app.route("/salles")
 def salles():
     conn = base(); liste = conn.execute("SELECT * FROM salles ORDER BY id DESC").fetchall(); conn.close()
-    html = style + fond(DIAPO_SALLES) + menu() + "<h1>🏛️ Location de salles</h1><p>Mariages 💍 • Anniversaires 🎂 • Cérémonies officielles 🎓</p>"
-    html += "".join([afficher_salle(s) for s in liste]) if liste else "<p>Aucune salle publiée pour le moment. Les jours libres seront affichés ici.</p>"
-    return html
+    return style + fond(DIAPO_SALLES) + menu() + "<h1>🏛️ Location de salles</h1><p>Mariages 💍 • Anniversaires 🎂 • Cérémonies officielles 🎓</p>" + ("".join([afficher_salle(s) for s in liste]) if liste else "<p>Aucune salle publiée pour le moment.</p>")
 @app.route("/horaires")
 def horaires():
-    return style + fond_fixe(PHOTO_HORAIRES) + menu() + "<h1>🕐 Horaires du resto</h1><div class='simple'><p><b>Midi :</b> à confirmer avec le CNOU</p><p><b>Soir :</b> à confirmer avec le CNOU</p><p>Les vrais horaires seront mis après l'accord du CNOU.</p></div>"
+    return style + fond_fixe(PHOTO_HORAIRES) + menu() + "<h1>🕐 Horaires du resto</h1><div class='simple'><p><b>Midi :</b> à confirmer avec le CNOU</p><p><b>Soir :</b> à confirmer avec le CNOU</p></div>"
 @app.route("/admin", methods=["GET","POST"])
 def admin():
     if request.method == "POST" and "mot_de_passe" in request.form:
         if request.form["mot_de_passe"] == MOT_DE_PASSE_ADMIN: session["admin"] = True; return redirect("/admin")
         return style + menu() + "<h1>❌ Mot de passe incorrect</h1>"
     if not session.get("admin"): return connexion()
-    html = style + fond(DIAPO_PUBLIER) + menu() + "<h1>👩‍🍳 Publier</h1><p>Repas 🍽️ • Mariages 💍 • Salles 🏛️ • Box à louer 🛏️</p>"
-    html += '<h2>Que veux-tu publier ?</h2><a class="gros" href="/admin/plat">🍽️ Publier un plat</a><a class="gros gros2" href="/admin/salle">🏛️ Publier une salle</a><a class="gros gros2" href="/admin/plat">📢 Publier une annonce</a>'
-    return html
+    return style + fond(DIAPO_PUBLIER) + menu() + '<h1>👩‍🍳 Publier</h1><p>Repas 🍽️ • Mariages 💍 • Salles 🏛️ • Box à louer 🛏️</p><h2>Que veux-tu publier ?</h2><a class="gros" href="/admin/plat">🍽️ Publier un plat</a><a class="gros gros2" href="/admin/salle">🏛️ Publier une salle</a><a class="gros gros2" href="/admin/plat">📢 Publier une annonce</a>'
 @app.route("/admin/plat", methods=["GET","POST"])
 def admin_plat():
     if not session.get("admin"): return connexion()
     if request.method == "POST":
         photo = request.files.get("photo"); nom = ""
         if photo and photo.filename:
-            os.makedirs("static/uploads", exist_ok=True); nom = photo.filename.replace(" ","_"); photo.save(os.path.join("static/uploads", nom))
+            if photo.filename.rsplit(".",1)[-1].lower() not in ["jpg","jpeg","png","webp"]:
+                return style + menu() + "<h1>❌ Seulement les images JPG, PNG ou WEBP</h1>"
+            os.makedirs("static/uploads", exist_ok=True); nom = secure_filename(photo.filename); photo.save(os.path.join("static/uploads", nom))
         conn = base(); conn.execute("INSERT INTO menus (titre,description,prix,moment,date_menu,photo,date_depot) VALUES (?,?,?,?,?,?,?)", (request.form["titre"], request.form.get("description",""), request.form.get("prix",""), request.form.get("moment","Midi"), request.form.get("date_menu",""), nom, datetime.now().strftime("%d/%m/%Y à %H:%M"))); conn.commit(); conn.close(); return redirect("/")
     auj = datetime.now().strftime("%Y-%m-%d")
     conn = base(); menus = conn.execute("SELECT * FROM menus ORDER BY date_menu DESC, id DESC").fetchall(); conn.close()
     html = style + fond(DIAPO_PUBLIER) + menu() + '<p><a href="/admin">⬅ Retour aux choix</a></p><h1>🍽️ Publier un plat</h1>'
     html += f'<form method="post" enctype="multipart/form-data"><label>Nom du plat</label><input name="titre" placeholder="Ex: Poulet braisé + riz" required><label>Détails</label><input name="description" placeholder="Ex: Sauce arachide, banane plantain"><label>Prix en FCFA</label><input name="prix" placeholder="500"><label>Moment</label><select name="moment"><option>Midi</option><option>Soir</option><option>Toute la journée</option><option>📢 Annonce CNOU</option></select><label>Jour du menu</label><input type="date" name="date_menu" value="{auj}"><label>📸 Photo du plat</label><input type="file" name="photo" accept="image/*"><p><button>Publier le plat</button></p></form>'
-    html += "<h2>Plats déjà publiés</h2>" + "".join([afficher_menu(m, admin=True) for m in menus])
-    return html
+    return html + "<h2>Plats déjà publiés</h2>" + "".join([afficher_menu(m, admin=True) for m in menus])
 @app.route("/admin/salle", methods=["GET","POST"])
 def admin_salle():
     if not session.get("admin"): return connexion()
@@ -126,8 +101,7 @@ def admin_salle():
     conn = base(); liste = conn.execute("SELECT * FROM salles ORDER BY id DESC").fetchall(); conn.close()
     html = style + fond(DIAPO_SALLES) + menu() + '<p><a href="/admin">⬅ Retour aux choix</a></p><h1>🏛️ Publier une salle</h1>'
     html += '<form method="post"><label>Nom de la salle</label><input name="nom" placeholder="Ex: Grande salle CNOU" required><label>Pour quel événement ?</label><select name="type_evenement"><option>Mariage</option><option>Anniversaire</option><option>Cérémonie officielle</option><option>Mariage, anniversaire, cérémonie officielle</option></select><label>La salle est :</label><select name="statut"><option>Libre</option><option>Réservée</option><option>Occupée</option></select><label>✅ Jour libre</label><input type="date" name="date_libre"><label>📝 Jour de réservation</label><input type="date" name="date_reservation"><label>🔴 Jour d\'occupation</label><input type="date" name="date_occupation"><label>Prix de location en FCFA</label><input name="prix_salle" placeholder="Ex: 100000"><label>Contact pour réserver</label><input name="contact" placeholder="Numéro de téléphone"><p><button>Publier la salle</button></p></form>'
-    html += "<h2>Salles déjà publiées</h2>" + "".join([afficher_salle(s, admin=True) for s in liste])
-    return html
+    return html + "<h2>Salles déjà publiées</h2>" + "".join([afficher_salle(s, admin=True) for s in liste])
 @app.route("/admin/supprimer/<int:id>")
 def supprimer(id):
     if session.get("admin"):
