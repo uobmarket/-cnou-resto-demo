@@ -1,0 +1,68 @@
+from flask import Flask, request, redirect, session, jsonify, Response
+import sqlite3, os
+from datetime import datetime
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "cle-cnou-demo")
+MOT_DE_PASSE_ADMIN = os.environ.get("ADMIN_PASSWORD", "cnou2026")
+def base():
+    conn = sqlite3.connect("cnou.db"); conn.row_factory = sqlite3.Row; return conn
+def init_base():
+    conn = base()
+    conn.execute("CREATE TABLE IF NOT EXISTS menus (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT, description TEXT, prix TEXT, moment TEXT, date_menu TEXT, photo TEXT, date_depot TEXT)")
+    conn.commit(); conn.close()
+init_base()
+style = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Resto CNOU</title><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#141416"><style>body{background:#141416;color:white;font-family:'Poppins',Arial,sans-serif;text-align:center;margin:0;padding:15px}h1{font-size:32px;font-weight:800}a{background:#26262a;color:white;padding:10px 16px;margin:4px;text-decoration:none;font-weight:600;border-radius:25px;display:inline-block}.carte{background:#26262a;border-radius:20px;padding:18px;margin:15px auto;max-width:620px;text-align:left}.carte img{max-width:100%;border-radius:12px}input,select{background:#26262a;color:white;border:1px solid #5f6368;padding:12px 16px;border-radius:25px;margin:4px;font-family:inherit}button{background:#ff7a00;color:white;border:0;padding:12px 22px;border-radius:25px;cursor:pointer;font-family:inherit;font-weight:800}.logo{font-size:30px;font-weight:800;text-align:left;line-height:1}.logo span{color:#ff7a00}.logo small{display:block;font-size:18px;letter-spacing:3px}.entete{height:210px;max-width:900px;margin:15px auto 20px;border-radius:20px;background-size:cover;background-position:center;color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1000px rgba(0,0,0,.45);padding:15px}.slogan{color:#bdc1c6;font-size:14px}</style></head><body>"""
+PHOTO_RESTO = "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80"
+def menu():
+    liens = '<a href="/">🍽️ Menu du jour</a><a href="/annonces">📢 Annonces CNOU</a><a href="/horaires">🕐 Horaires</a>'
+    liens += '<a href="/admin">👩‍🍳 Espace CNOU</a>' if session.get("admin") else '<a href="/admin">🔐 Espace CNOU</a>'
+    if session.get("admin"): liens += '<a href="/admin/deconnexion">🚪 Déconnexion</a>'
+    return f'<div class="logo"><span>CNOU</span><small>RESTO UOB</small></div><p>{liens}</p>'
+def afficher_menu(m, admin=False):
+    html = f'<div class="carte">{"<img src=/static/uploads/"+m["photo"]+">" if m["photo"] else ""}<h3>🍽️ {m["titre"]}</h3><p>{m["moment"]} | {m["date_menu"]}</p><p>{m["description"]}</p><p><b>{m["prix"]} FCFA</b></p>'
+    if admin: html += f'<a href="/admin/supprimer/{m["id"]}">🗑 Supprimer</a>'
+    return html + "</div>"
+@app.route("/")
+def accueil():
+    auj = datetime.now().strftime("%Y-%m-%d")
+    conn = base(); menus = conn.execute("SELECT * FROM menus WHERE date_menu=? AND moment!='📢 Annonce CNOU' ORDER BY id DESC", (auj,)).fetchall(); autres = conn.execute("SELECT * FROM menus WHERE date_menu!=? AND moment!='📢 Annonce CNOU' ORDER BY date_menu DESC, id DESC LIMIT 10", (auj,)).fetchall(); conn.close()
+    html = style + menu() + f'<div class="entete" style="background-image:url({PHOTO_RESTO})"><h1>🍽️ Resto CNOU</h1><p>Le menu du jour, directement sur ton téléphone</p></div>'
+    html += "<h2>Menu d'aujourd'hui</h2>"
+    html += "".join([afficher_menu(m) for m in menus]) if menus else "<p>Le menu d'aujourd'hui n'est pas encore publié.</p>"
+    if autres: html += "<h2>Menus des autres jours</h2>" + "".join([afficher_menu(m) for m in autres])
+    html += '<p class="slogan">Démo présentée au CNOU. Site non officiel en attente d\'autorisation.</p>'
+    return html
+@app.route("/annonces")
+def annonces():
+    conn = base(); liste = conn.execute("SELECT * FROM menus WHERE moment='📢 Annonce CNOU' ORDER BY id DESC").fetchall(); conn.close()
+    return style + menu() + "<h1>📢 Annonces CNOU</h1>" + ("".join([afficher_menu(m) for m in liste]) or "<p>Aucune annonce pour le moment.</p>")
+@app.route("/horaires")
+def horaires():
+    return style + menu() + "<h1>🕐 Horaires du resto</h1><div class='carte'><p><b>Midi :</b> à confirmer avec le CNOU</p><p><b>Soir :</b> à confirmer avec le CNOU</p><p>Les vrais horaires seront mis après l'accord du CNOU.</p></div>"
+@app.route("/admin", methods=["GET","POST"])
+def admin():
+    if request.method == "POST" and "mot_de_passe" in request.form:
+        if request.form["mot_de_passe"] == MOT_DE_PASSE_ADMIN: session["admin"] = True; return redirect("/admin")
+        return style + menu() + "<h1>❌ Mot de passe incorrect</h1>"
+    if not session.get("admin"):
+        return style + menu() + '<h1>🔐 Espace CNOU</h1><form method="post"><p><input type="password" name="mot_de_passe" placeholder="Mot de passe" required></p><p><button>Entrer</button></p></form>'
+    if request.method == "POST":
+        photo = request.files.get("photo"); nom = ""
+        if photo and photo.filename:
+            os.makedirs("static/uploads", exist_ok=True); nom = photo.filename.replace(" ","_"); photo.save(os.path.join("static/uploads", nom))
+        conn = base(); conn.execute("INSERT INTO menus (titre,description,prix,moment,date_menu,photo,date_depot) VALUES (?,?,?,?,?,?,?)", (request.form["titre"], request.form.get("description",""), request.form.get("prix",""), request.form.get("moment","Midi"), request.form.get("date_menu",""), nom, datetime.now().strftime("%d/%m/%Y à %H:%M"))); conn.commit(); conn.close(); return redirect("/admin")
+    auj = datetime.now().strftime("%Y-%m-%d")
+    conn = base(); menus = conn.execute("SELECT * FROM menus ORDER BY date_menu DESC, id DESC").fetchall(); conn.close()
+    html = style + menu() + "<h1>👩‍🍳 Publier un plat ou une annonce</h1>"
+    html += f'<form method="post" enctype="multipart/form-data"><p><input name="titre" placeholder="Plat, ex: Poulet braisé + riz" required></p><p><input name="description" placeholder="Détails"></p><p><input name="prix" placeholder="Prix en FCFA"></p><p><select name="moment"><option>Midi</option><option>Soir</option><option>Toute la journée</option><option>📢 Annonce CNOU</option></select><input type="date" name="date_menu" value="{auj}"></p><p>📸 <input type="file" name="photo" accept="image/*"></p><p><button>Publier</button></p></form>'
+    html += "<h2>Déjà publié</h2>" + "".join([afficher_menu(m, admin=True) for m in menus])
+    return html
+@app.route("/admin/supprimer/<int:id>")
+def supprimer(id):
+    if session.get("admin"):
+        conn = base(); conn.execute("DELETE FROM menus WHERE id=?", (id,)); conn.commit(); conn.close()
+    return redirect("/admin")
+@app.route("/admin/deconnexion")
+def deconnexion(): session.pop("admin", None); return redirect("/")
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5001)), debug=False)
