@@ -28,8 +28,8 @@ def photo_auto(titre):
     return PHOTO_RESTO
 def menu():
     liens = '<a href="/">🍽️ Menu du jour</a><a href="/annonces">📢 Annonces CNOU</a><a href="/horaires">🕐 Horaires</a>'
-    liens += '<a href="/admin">👩‍🍳 Espace CNOU</a>' if session.get("admin") else '<a href="/admin">🔐 Espace CNOU</a>'
-    if session.get("admin"): liens += '<a href="/admin/deconnexion">🚪 Déconnexion</a>'
+    if session.get("admin"):
+        liens += '<a href="/admin">👩‍🍳 Publier</a><a href="/admin/deconnexion">🚪 Déconnexion</a>'
     return f'<div class="logo"><span>CNOU</span><small>RESTO UOB</small></div><p>{liens}</p>'
 def afficher_menu(m, admin=False):
     src = f'/static/uploads/{m["photo"]}' if m["photo"] else photo_auto(m["titre"] + " " + (m["description"] or ""))
